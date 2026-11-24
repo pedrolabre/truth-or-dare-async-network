@@ -45,6 +45,10 @@ export function getRateLimitClientIp(req: Request): string {
   return getClientIp(req) ?? 'unknown';
 }
 
+export function clearRateLimitStore(): void {
+  store.clear();
+}
+
 export function createRateLimiter(options: RateLimitOptions) {
   const message = options.message ?? DEFAULT_RATE_LIMIT_MESSAGE;
 

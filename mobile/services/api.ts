@@ -776,11 +776,13 @@ export async function getPublicUserProfile(
   userId: string,
 ): Promise<PublicUserProfile> {
   const baseUrl = getApiUrl();
+  const token = await getToken();
 
   const response = await fetch(`${baseUrl}/users/${userId}/public`, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
 

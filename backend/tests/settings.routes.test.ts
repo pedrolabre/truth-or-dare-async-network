@@ -149,8 +149,16 @@ describe('settings.routes', () => {
 
   it('DELETE /users/me marca deletedAt sem apagar fisicamente o usuario', async () => {
     const user = await createTestUser({
+      name: 'Nome Original',
       email: 'settings-delete-account@test.com',
       password: 'senha-atual',
+      username: 'user_to_delete',
+      avatarUrl: 'https://cdn.example.com/users/avatar.png',
+    });
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { bio: 'Bio para limpar' },
     });
 
     const response = await request(app)
@@ -165,6 +173,11 @@ describe('settings.routes', () => {
       },
       select: {
         id: true,
+        name: true,
+        email: true,
+        bio: true,
+        avatarUrl: true,
+        username: true,
         deletedAt: true,
       },
     });
@@ -173,10 +186,15 @@ describe('settings.routes', () => {
     expect(response.body).toEqual({
       ok: true,
     });
-    expect(deletedUser).toEqual({
+    expect(deletedUser).toMatchObject({
       id: user.id,
+      name: 'Conta excluída',
+      bio: null,
+      avatarUrl: null,
+      username: null,
       deletedAt: expect.any(Date),
     });
+    expect(deletedUser.email).toMatch(/^deleted_.*@deleted\.local$/);
   });
 
   it('DELETE /users/me rejeita payload sem senha atual', async () => {

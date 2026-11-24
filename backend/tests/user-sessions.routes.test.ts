@@ -252,4 +252,115 @@ describe('user sessions routes', () => {
 
     expect(response.status).toBe(401);
   });
+
+  it('bloqueia imediatamente (HTTP 401 SESSION_REVOKED) requisicoes subsequentes com token de sessao revogada', async () => {
+    await createTestUser({
+      name: 'Revoke Flow User',
+      email: 'sessions-live-revoke@test.com',
+      password: '123456',
+    });
+
+    const loginDevice1 = await request(app).post('/auth/login').send({
+      email: 'sessions-live-revoke@test.com',
+      password: '123456',
+      deviceName: 'Aparelho 1',
+      platform: 'android',
+    });
+    const loginDevice2 = await request(app).post('/auth/login').send({
+      email: 'sessions-live-revoke@test.com',
+      password: '123456',
+      deviceName: 'Aparelho 2',
+      platform: 'ios',
+    });
+
+    expect(loginDevice1.status).toBe(200);
+    expect(loginDevice2.status).toBe(200);
+
+    const token1 = loginDevice1.body.token as string;
+    const token2 = loginDevice2.body.token as string;
+
+    const listRes = await request(app)
+      .get('/users/me/sessions')
+      .set('Authorization', `Bearer ${token2}`);
+
+    expect(listRes.status).toBe(200);
+    const device1Session = listRes.body.sessions.find(
+      (s: any) => s.deviceName === 'Aparelho 1',
+    );
+    expect(device1Session).toBeDefined();
+
+    const revokeRes = await request(app)
+      .delete(`/users/me/sessions/${device1Session.id}`)
+      .set('Authorization', `Bearer ${token2}`);
+    expect(revokeRes.status).toBe(200);
+
+    const meAfterRevoke = await request(app)
+      .get('/users/me')
+      .set('Authorization', `Bearer ${token1}`);
+    const feedAfterRevoke = await request(app)
+      .get('/feed')
+      .set('Authorization', `Bearer ${token1}`);
+
+    expect(meAfterRevoke.status).toBe(401);
+    expect(meAfterRevoke.body).toEqual({
+      error: 'Sessão revogada ou expirada',
+      code: 'SESSION_REVOKED',
+    });
+    expect(feedAfterRevoke.status).toBe(401);
+    expect(feedAfterRevoke.body).toEqual({
+      error: 'Sessão revogada ou expirada',
+      code: 'SESSION_REVOKED',
+    });
+
+    const activeDeviceMe = await request(app)
+      .get('/users/me')
+      .set('Authorization', `Bearer ${token2}`);
+    expect(activeDeviceMe.status).toBe(200);
+  });
+
+  it('revoga todas as outras sessoes ao trocar a senha (POST /auth/change-password)', async () => {
+    await createTestUser({
+      name: 'Password Change Revoke User',
+      email: 'sessions-password-change@test.com',
+      password: 'senha-atual',
+    });
+
+    const loginCurrent = await request(app).post('/auth/login').send({
+      email: 'sessions-password-change@test.com',
+      password: 'senha-atual',
+      deviceName: 'Aparelho Atual',
+    });
+    const loginOther = await request(app).post('/auth/login').send({
+      email: 'sessions-password-change@test.com',
+      password: 'senha-atual',
+      deviceName: 'Outro Aparelho',
+    });
+
+    const currentToken = loginCurrent.body.token as string;
+    const otherToken = loginOther.body.token as string;
+
+    const changeRes = await request(app)
+      .post('/auth/change-password')
+      .set('Authorization', `Bearer ${currentToken}`)
+      .send({
+        currentPassword: 'senha-atual',
+        newPassword: 'nova-senha-segura',
+      });
+
+    expect(changeRes.status).toBe(200);
+
+    const otherDeviceReq = await request(app)
+      .get('/users/me')
+      .set('Authorization', `Bearer ${otherToken}`);
+    expect(otherDeviceReq.status).toBe(401);
+    expect(otherDeviceReq.body).toEqual({
+      error: 'Sessão revogada ou expirada',
+      code: 'SESSION_REVOKED',
+    });
+
+    const currentDeviceReq = await request(app)
+      .get('/users/me')
+      .set('Authorization', `Bearer ${currentToken}`);
+    expect(currentDeviceReq.status).toBe(200);
+  });
 });

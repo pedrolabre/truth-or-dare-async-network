@@ -26,12 +26,20 @@ function handleAccountSettingsControllerError(
 
 export async function signupController(req: Request, res: Response) {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, deviceName, platform } = req.body;
+    const forwardedFor = req.headers['x-forwarded-for'];
+    const ipAddress = Array.isArray(forwardedFor)
+      ? forwardedFor[0]
+      : forwardedFor?.split(',')[0] ?? req.ip ?? null;
+    const userAgent = req.headers['user-agent'];
 
     const result = await signup({
       name,
       email,
       password,
+      deviceName: deviceName ?? userAgent,
+      platform,
+      ipAddress,
     });
 
     return res.status(201).json(result);
@@ -95,9 +103,11 @@ export async function changeEmailController(req: Request, res: Response) {
 export async function changePasswordController(req: Request, res: Response) {
   try {
     const userId = req.user?.sub ?? '';
+    const currentSessionId = req.user?.sessionId;
     const { currentPassword, newPassword } = req.body ?? {};
     const result = await changePassword({
       userId,
+      currentSessionId,
       currentPassword,
       newPassword,
     });

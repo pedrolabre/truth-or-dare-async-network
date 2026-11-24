@@ -66,15 +66,14 @@ describe('users.integration', () => {
         expect.objectContaining({
           id: otherUser1.id,
           name: otherUser1.name,
-          email: otherUser1.email,
         }),
         expect.objectContaining({
           id: otherUser2.id,
           name: otherUser2.name,
-          email: otherUser2.email,
         }),
       ]),
     );
+    expect(JSON.stringify(users)).not.toContain('@');
   });
 
   it('fluxo completo: busca com query', async () => {
@@ -115,8 +114,8 @@ describe('users.integration', () => {
     expect(users[0]).toMatchObject({
       id: marina.id,
       name: marina.name,
-      email: marina.email,
     });
+    expect(users[0]).not.toHaveProperty('email');
   });
 
   it('fluxo completo: não retorna usuários inexistentes', async () => {

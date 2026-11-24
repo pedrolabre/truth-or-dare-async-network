@@ -1,5 +1,9 @@
 import { prisma } from '../../lib/prisma';
 import { createNotification } from '../notifications.service';
+import {
+  PublicUserProjection,
+  publicUserSelect,
+} from '../../utils/user-projections';
 
 export type CreateTruthInput = {
   authorId: string;
@@ -12,16 +16,8 @@ export type CreatedTruthResponse = {
   content: string;
   createdAt: Date;
   updatedAt: Date;
-  author: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  targetUser: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  author: PublicUserProjection;
+  targetUser: PublicUserProjection;
 };
 
 const TRUTH_COMMENT_MAX_LENGTH = 500;
@@ -34,11 +30,7 @@ function truthCommentsDeepLink(truthId: string) {
   return `/feed-comments?itemId=${encodeURIComponent(truthId)}&itemType=truth`;
 }
 
-type TruthCommentAuthorResponse = {
-  id: string;
-  name: string;
-  email: string;
-};
+type TruthCommentAuthorResponse = PublicUserProjection;
 
 type TruthCommentReplyResponse = {
   id: string;
@@ -107,18 +99,10 @@ export async function createTruth({
     },
     include: {
       author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
       targetUser: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
     },
   });
@@ -284,11 +268,7 @@ export async function getTruthCommentsService({
     },
     include: {
       user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
       replies: {
         orderBy: {
@@ -296,11 +276,7 @@ export async function getTruthCommentsService({
         },
         include: {
           user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
+            select: publicUserSelect,
           },
         },
       },
@@ -399,11 +375,7 @@ export async function createTruthCommentService({
     },
     include: {
       user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
     },
   });
@@ -488,11 +460,7 @@ export async function updateTruthCommentService({
     },
     include: {
       user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
       replies: {
         orderBy: {
@@ -500,11 +468,7 @@ export async function updateTruthCommentService({
         },
         include: {
           user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
+            select: publicUserSelect,
           },
         },
       },

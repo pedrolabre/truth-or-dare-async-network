@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma';
 import { createNotification } from '../notifications.service';
+import { publicUserSelect } from '../../utils/user-projections';
 
 type CreateDareInput = {
   content: string;
@@ -91,18 +92,10 @@ export async function createDare({
     },
     include: {
       author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
       targetUser: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
+        select: publicUserSelect,
       },
     },
   });

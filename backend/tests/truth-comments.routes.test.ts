@@ -170,7 +170,6 @@ describe('Truth comments routes', () => {
         author: {
           id: scenario.commenter.id,
           name: scenario.commenter.name,
-          email: scenario.commenter.email,
         },
         replies: [
           {
@@ -185,11 +184,12 @@ describe('Truth comments routes', () => {
             author: {
               id: scenario.commenter.id,
               name: scenario.commenter.name,
-              email: scenario.commenter.email,
             },
           },
         ],
       });
+      expect(response.body[0].author).not.toHaveProperty('email');
+      expect(response.body[0].replies[0].author).not.toHaveProperty('email');
     });
 
     it('deve retornar canEdit e canDelete falsos para comentários de outro usuário', async () => {
@@ -273,10 +273,10 @@ describe('Truth comments routes', () => {
         author: {
           id: scenario.commenter.id,
           name: scenario.commenter.name,
-          email: scenario.commenter.email,
         },
         replies: [],
       });
+      expect(response.body.author).not.toHaveProperty('email');
 
       const persistedComment = await prisma.truthComment.findUnique({
         where: {
@@ -322,10 +322,10 @@ describe('Truth comments routes', () => {
         author: {
           id: scenario.commenter.id,
           name: scenario.commenter.name,
-          email: scenario.commenter.email,
         },
         replies: [],
       });
+      expect(response.body.author).not.toHaveProperty('email');
 
       const persistedReply = await prisma.truthComment.findUnique({
         where: {

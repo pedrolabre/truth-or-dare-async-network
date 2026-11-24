@@ -26,7 +26,7 @@ export type NormalizedUploadInput = {
   entityId: string | null;
   fileName: string;
   contentType: string;
-  sizeBytes: number | null;
+  sizeBytes: number;
   mediaKind: UploadMediaKind;
 };
 
@@ -199,9 +199,9 @@ function normalizeFileName(fileName: unknown) {
   return normalizedFileName;
 }
 
-function normalizeSizeBytes(sizeBytes: unknown) {
+function normalizeSizeBytes(sizeBytes: unknown): number {
   if (sizeBytes === undefined || sizeBytes === null) {
-    return null;
+    throw new UploadServiceError('sizeBytes e obrigatorio');
   }
 
   if (

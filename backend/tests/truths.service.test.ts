@@ -38,14 +38,14 @@ describe('createTruth', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(result.author).not.toHaveProperty('email');
+    expect(result.targetUser).not.toHaveProperty('email');
 
     const persistedTruth = await prisma.truth.findUnique({
       where: {
@@ -67,14 +67,14 @@ describe('createTruth', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(result.author).not.toHaveProperty('email');
+    expect(result.targetUser).not.toHaveProperty('email');
     const notification = await prisma.notification.findUnique({
       where: {
         dedupeKey: `feed_truth_received:${targetUser.id}:${result.id}`,

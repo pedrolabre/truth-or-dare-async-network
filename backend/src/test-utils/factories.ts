@@ -8,6 +8,8 @@ import {
   NotificationType,
 } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
+import { invalidateSessionCache } from '../middlewares/auth.middleware';
+import { clearRateLimitStore } from '../middlewares/rate-limit.middleware';
 import {
   generateResetCode,
   getResetCodeExpiresAt,
@@ -134,6 +136,18 @@ export type FeedScenario = {
 };
 
 const DEFAULT_TEST_PASSWORD = '123456';
+const testPasswordHashCache = new Map<string, string>();
+
+async function getCachedTestPasswordHash(password: string): Promise<string> {
+  const cached = testPasswordHashCache.get(password);
+  if (cached) {
+    return cached;
+  }
+
+  const hash = await bcrypt.hash(password, 10);
+  testPasswordHashCache.set(password, hash);
+  return hash;
+}
 
 function uniqueSuffix() {
   return `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
@@ -170,6 +184,9 @@ function minutesAfter(baseDate: Date, minutes: number) {
 export async function resetFeedData(options: ResetFeedDataOptions = {}) {
   const { deleteUsers = false, preserveUserEmails = [] } = options;
 
+  invalidateSessionCache();
+  clearRateLimitStore();
+
   await prisma.$executeRaw`DELETE FROM "UserSession"`;
   await prisma.userPreference.deleteMany();
   await prisma.notification.deleteMany();
@@ -202,7 +219,7 @@ export async function resetFeedData(options: ResetFeedDataOptions = {}) {
 export async function createTestUser(input: CreateTestUserInput = {}) {
   const suffix = uniqueSuffix();
   const password = input.password ?? DEFAULT_TEST_PASSWORD;
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await getCachedTestPasswordHash(password);
 
   const name = input.name ?? `Usuário Teste ${suffix}`;
   const email = input.email ?? `user-${suffix}@test.com`;

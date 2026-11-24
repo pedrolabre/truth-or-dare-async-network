@@ -109,14 +109,14 @@ describe('POST /dares', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(response.body.author).not.toHaveProperty('email');
+    expect(response.body.targetUser).not.toHaveProperty('email');
 
     const persistedDare = await prisma.dare.findUnique({
       where: {
@@ -138,14 +138,14 @@ describe('POST /dares', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(response.body.author).not.toHaveProperty('email');
+    expect(response.body.targetUser).not.toHaveProperty('email');
   });
 
   it('deve criar um dare com maxAttempts e expiresAt customizados', async () => {
@@ -349,6 +349,36 @@ describe('POST /dares', () => {
     const daresCount = await prisma.dare.count();
 
     expect(daresCount).toBe(0);
+  });
+
+  it('deve mapear violação de chave estrangeira P2003 para HTTP 404 sem vazar caminhos do servidor', async () => {
+    const author = await createTestUser({
+      name: 'Dare FK Author',
+      email: 'dare-fk-author@test.com',
+      password: '123456',
+    });
+
+    const token = generateToken({
+      sub: author.id,
+      email: author.email,
+      name: author.name,
+    });
+
+    const response = await request(app)
+      .post('/dares')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        content: 'Desafio para alvo inexistente.',
+        targetUserId: '00000000-0000-0000-0000-000000000000',
+      });
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      error: 'Recurso referenciado não foi encontrado',
+      code: 'NOT_FOUND',
+    });
+    expect(JSON.stringify(response.body)).not.toContain('prisma');
+    expect(JSON.stringify(response.body)).not.toContain('dares.service');
   });
 });
 

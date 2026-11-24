@@ -1,7 +1,15 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { createDare, deleteDareService } from '../../services/dares/dares.service';
+import {
+  errorMiddleware,
+  isPrismaError,
+} from '../../middlewares/error.middleware';
 
-export async function createDareController(req: Request, res: Response) {
+export async function createDareController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const authorId = req.user?.sub;
     const { content, targetUserId, maxAttempts, expiresAt } = req.body;
@@ -19,25 +27,35 @@ export async function createDareController(req: Request, res: Response) {
 
     return res.status(201).json(dare);
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error ? error.message : 'Erro interno ao criar dare';
 
-    const status =
+    const isValidation =
       message === 'authorId is required' ||
       message === 'targetUserId is required' ||
       message === 'content is required' ||
       message === 'maxAttempts must be a positive integer' ||
-      message === 'expiresAt must be a valid date'
-        ? 400
-        : 500;
+      message === 'expiresAt must be a valid date';
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (isValidation) {
+      return res.status(400).json({
+        error: message,
+      });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }
 
-export async function deleteDareController(req: Request, res: Response) {
+export async function deleteDareController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const userId = req.user?.sub;
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -55,16 +73,19 @@ export async function deleteDareController(req: Request, res: Response) {
 
     return res.status(204).send();
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error ? error.message : 'Erro interno ao deletar dare';
 
-    const status =
-      message === 'Dare não encontrado' || message === 'Não autorizado'
-        ? 400
-        : 500;
+    if (message === 'Dare não encontrado' || message === 'Não autorizado') {
+      return res.status(400).json({
+        error: message,
+      });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    return errorMiddleware(error, req, res, next);
   }
 }

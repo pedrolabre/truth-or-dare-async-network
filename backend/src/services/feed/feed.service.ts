@@ -5,44 +5,65 @@ import {
   getFeedClubItems,
 } from './feed-club-items.service';
 import { getLikesCount, isLikedByUser } from '../likes/likes.service';
+import { buildVisibleUserWhere } from '../search/privacy';
+import { publicUserSelect } from '../../utils/user-projections';
+import { normalizeCursorPagination } from '../pagination';
+
+export const DEFAULT_FEED_LIMIT = 10;
+export const MAX_FEED_LIMIT = 30;
+
+export type FeedPaginationOptions = {
+  limit?: unknown;
+  cursor?: unknown;
+};
+
+export type PaginatedFeedResult = {
+  items: FeedItem[];
+  nextCursor: string | null;
+};
+
+export type FeedArrayWithPagination = FeedItem[] & {
+  items: FeedItem[];
+  nextCursor: string | null;
+};
 
 export type FeedItem =
   | {
-    id: string;
-    type: 'truth';
-    title: string;
-    time: string;
-    likes: number;
-    likesCount: number;
-    likedByMe: boolean;
-    comments: number;
-    participants: string[];
-    extraCount: number;
-    canDelete: boolean;
-  }
+      id: string;
+      type: 'truth';
+      title: string;
+      time: string;
+      likes: number;
+      likesCount: number;
+      likedByMe: boolean;
+      comments: number;
+      participants: string[];
+      extraCount: number;
+      canDelete: boolean;
+    }
   | {
-    id: string;
-    type: 'dare';
-    challenger: string;
-    title: string;
-    attemptsLabel: string;
-    expiresIn: string;
-    progress: number;
-    canDelete: boolean;
-    status: 'active' | 'concluded' | 'expired' | 'failed';
-    attemptsUsed: number;
-    maxAttempts: number | null;
-    completedAt: string | null;
-    expiresAt: string | null;
-    proofId: string | null;
-    proofMediaType: 'video' | 'audio' | 'file' | null;
-    proofFileUrl: string | null;
-    proofThumbnailUrl: string | null;
-    interactionDisabled: boolean;
-    canRespond: boolean;
-    likesCount: number;
-    likedByMe: boolean;
-  }
+      id: string;
+      type: 'dare';
+      challenger: string;
+      title: string;
+      attemptsLabel: string;
+      expiresIn: string;
+      progress: number;
+      canDelete: boolean;
+      status: 'active' | 'concluded' | 'expired' | 'failed';
+      attemptsUsed: number;
+      maxAttempts: number | null;
+      completedAt: string | null;
+      expiresAt: string | null;
+      proofId: string | null;
+      proofMediaType: 'video' | 'audio' | 'file' | null;
+      proofFileUrl: string | null;
+      proofThumbnailUrl: string | null;
+      interactionDisabled: boolean;
+      canRespond: boolean;
+      likesCount: number;
+      likedByMe: boolean;
+    }
   | FeedClubItem;
 
 function formatRelativePastDate(date: Date): string {
@@ -86,24 +107,90 @@ function formatRelativeFutureDate(date: Date): string {
   return `Expira em ${diffDays}d`;
 }
 
-export async function getFeed(userId?: string): Promise<FeedItem[]> {
-  const [truths, dares, clubItems] = await Promise.all([
+export async function getFeedPaginated(
+  userId?: string,
+  options: FeedPaginationOptions = {},
+): Promise<PaginatedFeedResult> {
+  const pagination = normalizeCursorPagination(options, {
+    defaultLimit: DEFAULT_FEED_LIMIT,
+    maxLimit: MAX_FEED_LIMIT,
+  });
+
+  const visibleAuthorWhere = userId
+    ? buildVisibleUserWhere(userId)
+    : { deletedAt: null, isPrivate: false };
+
+  let truthCursorId: string | undefined;
+  let dareCursorId: string | undefined;
+  let cursorDateCutoff: Date | undefined;
+
+  if (pagination.cursor) {
+    const [truthCursor, dareCursor] = await Promise.all([
+      prisma.truth.findUnique({
+        where: { id: pagination.cursor },
+        select: { id: true, createdAt: true },
+      }),
+      prisma.dare.findUnique({
+        where: { id: pagination.cursor },
+        select: { id: true, createdAt: true },
+      }),
+    ]);
+
+    if (truthCursor) {
+      truthCursorId = truthCursor.id;
+      cursorDateCutoff = truthCursor.createdAt;
+    } else if (dareCursor) {
+      dareCursorId = dareCursor.id;
+      cursorDateCutoff = dareCursor.createdAt;
+    } else {
+      return {
+        items: [],
+        nextCursor: null,
+      };
+    }
+  }
+
+  const [truthsRaw, daresRaw, clubItems] = await Promise.all([
     prisma.truth.findMany({
-      orderBy: {
-        createdAt: 'desc',
+      where: {
+        author: visibleAuthorWhere,
+        ...(!truthCursorId && cursorDateCutoff
+          ? { createdAt: { lt: cursorDateCutoff } }
+          : {}),
       },
-      take: 10,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: pagination.limit + 1,
+      ...(truthCursorId
+        ? {
+            cursor: { id: truthCursorId },
+            skip: 1,
+          }
+        : {}),
       include: {
-        author: true,
+        author: {
+          select: publicUserSelect,
+        },
       },
     }),
     prisma.dare.findMany({
-      orderBy: {
-        createdAt: 'desc',
+      where: {
+        author: visibleAuthorWhere,
+        ...(!dareCursorId && cursorDateCutoff
+          ? { createdAt: { lt: cursorDateCutoff } }
+          : {}),
       },
-      take: 10,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: pagination.limit + 1,
+      ...(dareCursorId
+        ? {
+            cursor: { id: dareCursorId },
+            skip: 1,
+          }
+        : {}),
       include: {
-        author: true,
+        author: {
+          select: publicUserSelect,
+        },
         proofs: {
           orderBy: {
             createdAt: 'desc',
@@ -117,8 +204,13 @@ export async function getFeed(userId?: string): Promise<FeedItem[]> {
         },
       },
     }),
-    getFeedClubItems(userId),
+    pagination.cursor ? Promise.resolve([] as FeedClubItem[]) : getFeedClubItems(userId),
   ]);
+
+  const hasMoreTruths = truthsRaw.length > pagination.limit;
+  const hasMoreDares = daresRaw.length > pagination.limit;
+  const truths = truthsRaw.slice(0, pagination.limit);
+  const dares = daresRaw.slice(0, pagination.limit);
 
   const truthItems: FeedItem[] = await Promise.all(
     truths.map(async (truth) => {
@@ -195,5 +287,39 @@ export async function getFeed(userId?: string): Promise<FeedItem[]> {
     }),
   );
 
-  return [...truthItems, ...dareItems, ...clubItems];
+  const items: FeedItem[] = [...truthItems, ...dareItems, ...clubItems];
+
+  let nextCursor: string | null = null;
+  if (hasMoreTruths && truthItems.length > 0) {
+    nextCursor = truthItems[truthItems.length - 1]?.id ?? null;
+  } else if (hasMoreDares && dareItems.length > 0) {
+    nextCursor = dareItems[dareItems.length - 1]?.id ?? null;
+  }
+
+  return {
+    items,
+    nextCursor,
+  };
+}
+
+export async function getFeed(
+  userId?: string,
+  options?: FeedPaginationOptions,
+): Promise<FeedArrayWithPagination> {
+  const page = await getFeedPaginated(userId, options);
+  const itemsArray = [...page.items] as FeedArrayWithPagination;
+
+  Object.defineProperty(itemsArray, 'items', {
+    value: page.items,
+    enumerable: false,
+    writable: false,
+  });
+
+  Object.defineProperty(itemsArray, 'nextCursor', {
+    value: page.nextCursor,
+    enumerable: false,
+    writable: false,
+  });
+
+  return itemsArray;
 }

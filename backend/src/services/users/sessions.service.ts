@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../lib/prisma';
+import { invalidateSessionCache } from '../../middlewares/auth.middleware';
 import {
   sessionNotFoundError,
   userNotFoundError,
@@ -188,6 +189,8 @@ export async function revokeUserSession({
     sessionNotFoundError();
   }
 
+  invalidateSessionCache({ sessionId: targetSessionId, userId });
+
   return {
     ok: true,
   };
@@ -214,6 +217,8 @@ export async function revokeOtherUserSessions({
         WHERE "userId" = ${userId}
           AND "revokedAt" IS NULL
       `;
+
+  invalidateSessionCache({ userId });
 
   return {
     ok: true,

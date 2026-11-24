@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import {
   createTruth,
   createTruthCommentService,
@@ -7,8 +7,16 @@ import {
   getTruthCommentsService,
   updateTruthCommentService,
 } from '../../services/truths/truths.service';
+import {
+  errorMiddleware,
+  isPrismaError,
+} from '../../middlewares/error.middleware';
 
-export async function createTruthController(req: Request, res: Response) {
+export async function createTruthController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const authorId = req.user?.sub;
     const { content, targetUserId } = req.body;
@@ -21,23 +29,33 @@ export async function createTruthController(req: Request, res: Response) {
 
     return res.status(201).json(truth);
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error ? error.message : 'Erro interno ao criar truth';
 
-    const status =
+    const isValidation =
       message === 'Usuário autenticado não encontrado' ||
       message === 'Usuário alvo é obrigatório' ||
-      message === 'Conteúdo é obrigatório'
-        ? 400
-        : 500;
+      message === 'Conteúdo é obrigatório';
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (isValidation) {
+      return res.status(400).json({
+        error: message,
+      });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }
 
-export async function deleteTruthController(req: Request, res: Response) {
+export async function deleteTruthController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const userId = req.user?.sub;
     const id = typeof req.params.id === 'string' ? req.params.id : '';
@@ -55,21 +73,28 @@ export async function deleteTruthController(req: Request, res: Response) {
 
     return res.status(204).send();
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error ? error.message : 'Erro interno ao deletar truth';
 
-    const status =
-      message === 'Truth não encontrada' || message === 'Não autorizado'
-        ? 400
-        : 500;
+    if (message === 'Truth não encontrada' || message === 'Não autorizado') {
+      return res.status(400).json({
+        error: message,
+      });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    return errorMiddleware(error, req, res, next);
   }
 }
 
-export async function getTruthCommentsController(req: Request, res: Response) {
+export async function getTruthCommentsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   try {
     const userId = req.user?.sub;
     const truthId = typeof req.params.id === 'string' ? req.params.id : '';
@@ -87,27 +112,31 @@ export async function getTruthCommentsController(req: Request, res: Response) {
 
     return res.status(200).json(comments);
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error
         ? error.message
         : 'Erro interno ao buscar comentários';
 
-    const status =
-      message === 'Não autorizado'
-        ? 401
-        : message === 'Truth não encontrada'
-          ? 404
-          : 500;
+    if (message === 'Não autorizado') {
+      return res.status(401).json({ error: message });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (message === 'Truth não encontrada') {
+      return res.status(404).json({ error: message });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }
 
 export async function createTruthCommentController(
   req: Request,
   res: Response,
+  next: NextFunction,
 ) {
   try {
     const userId = req.user?.sub;
@@ -129,32 +158,42 @@ export async function createTruthCommentController(
 
     return res.status(201).json(comment);
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error
         ? error.message
         : 'Erro interno ao criar comentário';
 
-    const status =
-      message === 'Não autorizado'
-        ? 401
-        : message === 'Truth não encontrada' ||
-            message === 'Comentário pai não encontrado'
-          ? 404
-          : message === 'Comentário é obrigatório' ||
-              message.startsWith('Comentário deve ter no máximo') ||
-              message === 'Não é possível responder uma resposta'
-            ? 400
-            : 500;
+    if (message === 'Não autorizado') {
+      return res.status(401).json({ error: message });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (
+      message === 'Truth não encontrada' ||
+      message === 'Comentário pai não encontrado'
+    ) {
+      return res.status(404).json({ error: message });
+    }
+
+    if (
+      message === 'Comentário é obrigatório' ||
+      message.startsWith('Comentário deve ter no máximo') ||
+      message === 'Não é possível responder uma resposta'
+    ) {
+      return res.status(400).json({ error: message });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }
 
 export async function updateTruthCommentController(
   req: Request,
   res: Response,
+  next: NextFunction,
 ) {
   try {
     const userId = req.user?.sub;
@@ -176,30 +215,38 @@ export async function updateTruthCommentController(
 
     return res.status(200).json(comment);
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error
         ? error.message
         : 'Erro interno ao editar comentário';
 
-    const status =
-      message === 'Não autorizado'
-        ? 403
-        : message === 'Comentário não encontrado'
-          ? 404
-          : message === 'Comentário é obrigatório' ||
-              message.startsWith('Comentário deve ter no máximo')
-            ? 400
-            : 500;
+    if (message === 'Não autorizado') {
+      return res.status(403).json({ error: message });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (message === 'Comentário não encontrado') {
+      return res.status(404).json({ error: message });
+    }
+
+    if (
+      message === 'Comentário é obrigatório' ||
+      message.startsWith('Comentário deve ter no máximo')
+    ) {
+      return res.status(400).json({ error: message });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }
 
 export async function deleteTruthCommentController(
   req: Request,
   res: Response,
+  next: NextFunction,
 ) {
   try {
     const userId = req.user?.sub;
@@ -219,20 +266,23 @@ export async function deleteTruthCommentController(
 
     return res.status(204).send();
   } catch (error) {
+    if (isPrismaError(error)) {
+      return errorMiddleware(error, req, res, next);
+    }
+
     const message =
       error instanceof Error
         ? error.message
         : 'Erro interno ao excluir comentário';
 
-    const status =
-      message === 'Não autorizado'
-        ? 403
-        : message === 'Comentário não encontrado'
-          ? 404
-          : 500;
+    if (message === 'Não autorizado') {
+      return res.status(403).json({ error: message });
+    }
 
-    return res.status(status).json({
-      error: message,
-    });
+    if (message === 'Comentário não encontrado') {
+      return res.status(404).json({ error: message });
+    }
+
+    return errorMiddleware(error, req, res, next);
   }
 }

@@ -6,7 +6,9 @@ import {
   ClubVisibility,
 } from '../../generated/prisma/client';
 import { prisma } from '../../lib/prisma';
+import { invalidateSessionCache } from '../../middlewares/auth.middleware';
 import {
+  buildVisibleUserWhere,
   canViewPrivateUserProfile,
   PRIVATE_PROFILE_LABEL,
   PRIVATE_PROFILE_NAME,
@@ -25,6 +27,10 @@ import {
 } from './settings.validators';
 import { normalizeOptionalMediaUrl } from '../uploads/media-url';
 import { sendAccountSecurityEmail } from '../auth/email.service';
+import {
+  PublicUserProjection,
+  publicUserSelect,
+} from '../../utils/user-projections';
 
 type ListUsersInput = {
   currentUserId: string;
@@ -70,11 +76,7 @@ async function sendAccountSecurityEmailSafely(input: {
   }
 }
 
-export type UserPickerItem = {
-  id: string;
-  name: string;
-  email: string;
-};
+export type UserPickerItem = PublicUserProjection;
 
 export type MyProfile = {
   id: string;
@@ -173,34 +175,36 @@ export async function listUsersForChallenge({
 
   return prisma.user.findMany({
     where: {
-      id: {
-        not: currentUserId,
-      },
-      deletedAt: null,
-      ...(normalizedQuery
-        ? {
-            OR: [
+      AND: [
+        buildVisibleUserWhere(currentUserId),
+        {
+          id: {
+            not: currentUserId,
+          },
+        },
+        ...(normalizedQuery
+          ? [
               {
-                name: {
-                  contains: normalizedQuery,
-                  mode: 'insensitive',
-                },
+                OR: [
+                  {
+                    name: {
+                      contains: normalizedQuery,
+                      mode: 'insensitive' as const,
+                    },
+                  },
+                  {
+                    username: {
+                      contains: normalizedQuery,
+                      mode: 'insensitive' as const,
+                    },
+                  },
+                ],
               },
-              {
-                email: {
-                  contains: normalizedQuery,
-                  mode: 'insensitive',
-                },
-              },
-            ],
-          }
-        : {}),
+            ]
+          : []),
+      ],
     },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-    },
+    select: publicUserSelect,
     orderBy: {
       name: 'asc',
     },
@@ -559,15 +563,40 @@ export async function deleteMyAccount(
     invalidCurrentPasswordError();
   }
 
+  const originalEmail = user.email;
+  const now = new Date();
+  const anonymizedEmail = `deleted_${user.id}_${now.getTime()}@deleted.local`;
+
   try {
-    await prisma.user.update({
-      where: {
-        id: user.id,
-      },
-      data: {
-        deletedAt: new Date(),
-      },
-    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: {
+          id: user.id,
+        },
+        data: {
+          name: 'Conta excluída',
+          email: anonymizedEmail,
+          bio: null,
+          avatarUrl: null,
+          username: null,
+          deletedAt: now,
+        },
+      }),
+      prisma.userSession.updateMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: now,
+        },
+      }),
+      prisma.passwordResetToken.deleteMany({
+        where: {
+          userId: user.id,
+        },
+      }),
+    ]);
   } catch (error: any) {
     if (error.code === 'P2025') {
       userNotFoundError();
@@ -576,8 +605,10 @@ export async function deleteMyAccount(
     throw error;
   }
 
+  invalidateSessionCache({ userId: user.id });
+
   await sendAccountSecurityEmailSafely({
-    to: user.email,
+    to: originalEmail,
     subject: 'Conta excluida',
     title: 'Conta excluida',
     body: 'Sua conta foi marcada como excluida com sucesso.',

@@ -37,4 +37,32 @@ describe('app-info.routes', () => {
       status: 'ok',
     });
   });
+
+  it('retorna 404 em JSON padronizado para rotas inexistentes e aplica cabecalhos do Helmet e CORS restrito', async () => {
+    const response = await request(app)
+      .get('/rota-que-nao-existe')
+      .set('Origin', 'https://evil.example');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      error: 'Endpoint não encontrado',
+      code: 'ROUTE_NOT_FOUND',
+    });
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['x-powered-by']).toBeUndefined();
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('retorna 400 em JSON padronizado quando o corpo JSON esta malformado', async () => {
+    const response = await request(app)
+      .post('/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email": "broken-json"');
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: 'JSON malformado na requisição',
+      code: 'INVALID_JSON',
+    });
+  });
 });

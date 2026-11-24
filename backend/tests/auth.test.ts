@@ -3,6 +3,7 @@ import app from '../src/app';
 import { applyTestDatabaseHooks } from './test-db';
 import { createTestUser, resetFeedData } from '../src/test-utils/factories';
 import { prisma } from '../src/lib/prisma';
+import { verifyToken } from '../src/utils/jwt';
 
 describe('Auth', () => {
   applyTestDatabaseHooks({
@@ -11,14 +12,18 @@ describe('Auth', () => {
     disconnectAfterAll: true,
   });
 
-  it('deve cadastrar um usuário com sucesso', async () => {
+  it('deve cadastrar um usuário com sucesso e criar sessão inicial com sessionId no JWT', async () => {
     const payload = {
       name: 'Test User',
       email: 'auth-signup@test.com',
       password: '123456',
     };
 
-    const res = await request(app).post('/auth/signup').send(payload);
+    const res = await request(app)
+      .post('/auth/signup')
+      .set('user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)')
+      .set('x-forwarded-for', '198.51.100.42')
+      .send(payload);
 
     expect(res.status).toBe(201);
     expect(res.body).toHaveProperty('user');
@@ -29,6 +34,25 @@ describe('Auth', () => {
       name: payload.name,
       email: payload.email,
       createdAt: expect.any(String),
+    });
+
+    const decoded = verifyToken(res.body.token);
+    expect(decoded.sessionId).toEqual(expect.any(String));
+
+    const sessions = await prisma.$queryRaw<
+      Array<{ id: string; ipAddress: string | null; deviceName: string | null }>
+    >`
+      SELECT "id", "ipAddress", "deviceName"
+      FROM "UserSession"
+      WHERE "userId" = ${res.body.user.id}
+        AND "revokedAt" IS NULL
+    `;
+
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      id: decoded.sessionId,
+      ipAddress: '198.51.100.42',
+      deviceName: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)',
     });
   });
 
@@ -56,7 +80,7 @@ describe('Auth', () => {
       password: '123456',
     };
 
-    await request(app).post('/auth/signup').send(user);
+    await createTestUser(user);
 
     const res = await request(app).post('/auth/login').send({
       email: user.email,
@@ -92,7 +116,7 @@ describe('Auth', () => {
       password: '123456',
     };
 
-    await request(app).post('/auth/signup').send(user);
+    await createTestUser(user);
 
     const res = await request(app)
       .post('/auth/login')
@@ -183,6 +207,32 @@ describe('Auth', () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
       error: 'E-mail ou senha inválidos',
+    });
+  });
+
+  it('deve aplicar rate limit (HTTP 429) após 5 tentativas de login por minuto para o mesmo IP + e-mail', async () => {
+    await createTestUser({
+      name: 'Rate Limit User',
+      email: 'auth-ratelimit@test.com',
+      password: '123456',
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      const attempt = await request(app).post('/auth/login').send({
+        email: 'auth-ratelimit@test.com',
+        password: 'wrong-password',
+      });
+      expect(attempt.status).toBe(400);
+    }
+
+    const blockedAttempt = await request(app).post('/auth/login').send({
+      email: 'auth-ratelimit@test.com',
+      password: '123456',
+    });
+
+    expect(blockedAttempt.status).toBe(429);
+    expect(blockedAttempt.body).toMatchObject({
+      code: 'RATE_LIMIT_EXCEEDED',
     });
   });
 });

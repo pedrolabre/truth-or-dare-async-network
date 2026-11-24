@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma';
 import { createNotification } from '../notifications.service';
+import { publicUserSelect } from '../../utils/user-projections';
 
 type ProofMediaTypeValue = 'video' | 'audio' | 'file';
 
@@ -62,12 +63,68 @@ function normalizeMediaType(mediaType: unknown): ProofMediaTypeValue {
   return mediaType as ProofMediaTypeValue;
 }
 
+export function isAllowedProofStorageUrl(rawUrl: string): boolean {
+  let parsedUrl: URL;
+
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  if (
+    parsedUrl.protocol !== 'https:' ||
+    !parsedUrl.hostname ||
+    Boolean(parsedUrl.username) ||
+    Boolean(parsedUrl.password)
+  ) {
+    return false;
+  }
+
+  const bucket = (process.env.SUPABASE_STORAGE_BUCKET || 'uploads').trim();
+  const configuredSupabaseUrl = process.env.SUPABASE_URL?.trim();
+
+  if (configuredSupabaseUrl) {
+    try {
+      const expectedOrigin = new URL(configuredSupabaseUrl).origin;
+      if (parsedUrl.origin !== expectedOrigin) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  } else if (
+    !parsedUrl.hostname.endsWith('.supabase.co') &&
+    parsedUrl.hostname !== 'storage.test'
+  ) {
+    return false;
+  }
+
+  const allowedPrefixes = [
+    `/storage/v1/object/public/${bucket}/`,
+    `/storage/v1/object/sign/${bucket}/`,
+    `/object/public/${bucket}/`,
+  ];
+
+  return allowedPrefixes.some((prefix) =>
+    parsedUrl.pathname.startsWith(prefix),
+  );
+}
+
 function normalizeFileUrl(fileUrl: unknown): string {
   if (typeof fileUrl !== 'string' || !fileUrl.trim()) {
     throw new Error('fileUrl is required');
   }
 
   return fileUrl.trim();
+}
+
+function assertValidProofStorageUrl(fileUrl: string): void {
+  if (!isAllowedProofStorageUrl(fileUrl)) {
+    throw new Error(
+      'fileUrl deve pertencer ao bucket configurado no Supabase Storage',
+    );
+  }
 }
 
 function normalizeDurationSeconds(durationSeconds: unknown): number | null {
@@ -155,6 +212,8 @@ export async function submitDareProofService({
     throw new Error('Dare expirado');
   }
 
+  assertValidProofStorageUrl(normalizedFileUrl);
+
   const now = new Date();
 
   const proof = await prisma.$transaction(async (tx) => {
@@ -169,11 +228,7 @@ export async function submitDareProofService({
       },
       include: {
         user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
+          select: publicUserSelect,
         },
         dare: {
           select: {

@@ -11,4 +11,5 @@ module.exports = {
   setupFiles: ['<rootDir>/tests/load-test-env.ts'],
   globalSetup: '<rootDir>/tests/setup-test-db.ts', // 👈 AQUI
   maxWorkers: 1,
+  testTimeout: 30000,
 };

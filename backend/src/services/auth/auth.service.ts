@@ -14,13 +14,21 @@ import {
   requireValidNewPassword,
 } from './settings.validators';
 import { logSettingsCredentialChange } from './settings.observability';
-import { registerUserSession } from '../users/sessions.service';
+import {
+  registerUserSession,
+  revokeOtherUserSessions,
+} from '../users/sessions.service';
 import { sendAccountSecurityEmail } from './email.service';
+
+const DUMMY_HASH = bcrypt.hashSync('dummy-password-prevent-timing', 10);
 
 type SignupInput = {
   name: string;
   email: string;
   password: string;
+  deviceName?: unknown;
+  platform?: unknown;
+  ipAddress?: string | null;
 };
 
 type LoginInput = {
@@ -39,6 +47,7 @@ type ChangeEmailInput = {
 
 type ChangePasswordInput = {
   userId: string;
+  currentSessionId?: string;
   currentPassword: unknown;
   newPassword: unknown;
 };
@@ -70,7 +79,14 @@ async function sendAccountSecurityEmailSafely(input: {
   }
 }
 
-export async function signup({ name, email, password }: SignupInput) {
+export async function signup({
+  name,
+  email,
+  password,
+  deviceName,
+  platform,
+  ipAddress,
+}: SignupInput) {
   const normalizedEmail = email.trim().toLowerCase();
   const trimmedName = name.trim();
 
@@ -108,10 +124,18 @@ export async function signup({ name, email, password }: SignupInput) {
     },
   });
 
+  const session = await registerUserSession({
+    userId: user.id,
+    deviceName,
+    platform,
+    ipAddress,
+  });
+
   const token = generateToken({
     sub: user.id,
     email: user.email,
     name: user.name,
+    sessionId: session.id,
   });
 
   return {
@@ -147,6 +171,7 @@ export async function login({
   });
 
   if (!user) {
+    await bcrypt.compare(password, DUMMY_HASH);
     throw new Error('E-mail ou senha inválidos');
   }
 
@@ -285,6 +310,7 @@ export async function changeEmail({
 
 export async function changePassword({
   userId,
+  currentSessionId,
   currentPassword,
   newPassword,
 }: ChangePasswordInput) {
@@ -338,6 +364,11 @@ export async function changePassword({
 
     throw error;
   }
+
+  await revokeOtherUserSessions({
+    userId: user.id,
+    currentSessionId,
+  });
 
   logSettingsCredentialChange({
     userId: user.id,

@@ -16,6 +16,15 @@ function createTestApp() {
   return app;
 }
 
+function buildValidBucketProofUrl(filename: string): string {
+  const baseOrigin = process.env.SUPABASE_URL
+    ? new URL(process.env.SUPABASE_URL).origin
+    : 'https://storage.supabase.co';
+  const bucket = (process.env.SUPABASE_STORAGE_BUCKET || 'uploads').trim();
+
+  return `${baseOrigin}/storage/v1/object/public/${bucket}/dare-proofs/${filename}`;
+}
+
 describe('POST /dares/:id/proof', () => {
   const app = createTestApp();
 
@@ -72,7 +81,7 @@ describe('POST /dares/:id/proof', () => {
 
     const payload = {
       mediaType: 'video',
-      fileUrl: 'https://example.com/provas/video-teste.mp4',
+      fileUrl: buildValidBucketProofUrl('video-teste.mp4'),
       durationSeconds: 30,
       text: 'Prova enviada pelo teste automatizado',
     };
@@ -98,7 +107,6 @@ describe('POST /dares/:id/proof', () => {
         user: {
           id: targetUser.id,
           name: targetUser.name,
-          email: targetUser.email,
         },
         dare: {
           id: dare.id,
@@ -108,6 +116,7 @@ describe('POST /dares/:id/proof', () => {
         },
       },
     });
+    expect(response.body.proof.user).not.toHaveProperty('email');
 
     const persistedProof = await prisma.dareProof.findUnique({
       where: {
@@ -183,12 +192,13 @@ describe('POST /dares/:id/proof', () => {
       name: targetUser.name,
     });
 
+    const audioUrl = buildValidBucketProofUrl('audio-teste.mp3');
     const response = await request(app)
       .post(`/dares/${dare.id}/proof`)
       .set('Authorization', `Bearer ${token}`)
       .send({
         mediaType: 'audio',
-        fileUrl: 'https://example.com/provas/audio-teste.mp3',
+        fileUrl: audioUrl,
         durationSeconds: 12,
         text: '   ',
       });
@@ -198,10 +208,55 @@ describe('POST /dares/:id/proof', () => {
       dareId: dare.id,
       userId: targetUser.id,
       mediaType: 'audio',
-      fileUrl: 'https://example.com/provas/audio-teste.mp3',
+      fileUrl: audioUrl,
       durationSeconds: 12,
       text: null,
     });
+  });
+
+  it('deve rejeitar fileUrl externa fora do bucket configurado no Supabase Storage', async () => {
+    const author = await createTestUser({
+      name: 'Proof External Url Author',
+      email: 'proof-external-url-author@test.com',
+      password: '123456',
+    });
+
+    const targetUser = await createTestUser({
+      name: 'Proof External Url Target',
+      email: 'proof-external-url-target@test.com',
+      password: '123456',
+    });
+
+    const dare = await prisma.dare.create({
+      data: {
+        content: 'Dare para testar URL externa arbitraria.',
+        authorId: author.id,
+        targetUserId: targetUser.id,
+        maxAttempts: 2,
+        attemptsUsed: 0,
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+        completedAt: null,
+      },
+    });
+
+    const token = generateToken({
+      sub: targetUser.id,
+      email: targetUser.email,
+      name: targetUser.name,
+    });
+
+    const response = await request(app)
+      .post(`/dares/${dare.id}/proof`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        mediaType: 'video',
+        fileUrl: 'https://tracker.invalid/x.mp4?uid=1',
+        durationSeconds: 10,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('Supabase Storage');
+    await expect(prisma.dareProof.count()).resolves.toBe(0);
   });
 
   it('deve retornar 403 quando outro usuário tenta enviar proof para dare que não é dele', async () => {

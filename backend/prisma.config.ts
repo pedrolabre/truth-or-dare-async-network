@@ -12,6 +12,12 @@ if (process.env.NODE_ENV) {
   });
 }
 
+if (!process.env.DIRECT_URL) {
+  dotenv.config({
+    path: path.resolve(process.cwd(), '.env.test'),
+  });
+}
+
 import { defineConfig, env } from 'prisma/config';
 
 export default defineConfig({

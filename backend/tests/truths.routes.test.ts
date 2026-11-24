@@ -104,14 +104,14 @@ describe('POST /truths', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(response.body.author).not.toHaveProperty('email');
+    expect(response.body.targetUser).not.toHaveProperty('email');
 
     const persistedTruth = await prisma.truth.findUnique({
       where: {
@@ -131,14 +131,14 @@ describe('POST /truths', () => {
       author: {
         id: author.id,
         name: author.name,
-        email: author.email,
       },
       targetUser: {
         id: targetUser.id,
         name: targetUser.name,
-        email: targetUser.email,
       },
     });
+    expect(response.body.author).not.toHaveProperty('email');
+    expect(response.body.targetUser).not.toHaveProperty('email');
   });
 
   it('deve retornar 400 quando o targetUserId não for informado', async () => {

@@ -469,6 +469,7 @@ describe('club prompt feed interactions', () => {
     expect(aggregatedFeed.status).toBe(200);
     expect(aggregatedFeed.body).toEqual({
       items: [],
+      nextCursor: null,
     });
     expect(generalFeed.status).toBe(200);
     expect(JSON.stringify(generalFeed.body)).toContain(

@@ -224,6 +224,7 @@ describe('POST /uploads/sign', () => {
         entityId: club.id,
         fileName: 'avatar.png',
         contentType: 'image/png',
+        sizeBytes: 1 * MB,
       });
 
     expect(response.status).toBe(403);
@@ -242,6 +243,7 @@ describe('POST /uploads/sign', () => {
         entityId: 'club-inexistente',
         fileName: 'avatar.png',
         contentType: 'image/png',
+        sizeBytes: 1 * MB,
       });
 
     expect(response.status).toBe(404);
@@ -266,6 +268,7 @@ describe('POST /uploads/sign', () => {
         entityId: dare.id,
         fileName: 'prova.mp4',
         contentType: 'video/mp4',
+        sizeBytes: 10 * MB,
       });
 
     expect(forbiddenResponse.status).toBe(403);
@@ -306,6 +309,7 @@ describe('POST /uploads/sign', () => {
         entityId: truth.id,
         fileName: 'comentario.webp',
         contentType: 'image/webp',
+        sizeBytes: 1 * MB,
       });
 
     expect(response.status).toBe(201);
@@ -346,6 +350,7 @@ describe('POST /uploads/sign', () => {
         entityId: club.id,
         fileName: 'anexo.pdf',
         contentType: 'application/pdf',
+        sizeBytes: 1 * MB,
       });
 
     const responseAttachmentResponse = await request(app)
@@ -356,6 +361,7 @@ describe('POST /uploads/sign', () => {
         entityId: prompt.id,
         fileName: 'resposta.mp4',
         contentType: 'video/mp4',
+        sizeBytes: 5 * MB,
       });
 
     expect(promptAttachmentResponse.status).toBe(201);
@@ -432,6 +438,7 @@ describe('POST /uploads/sign', () => {
         usage: 'profile-avatar',
         fileName: 'avatar.png',
         contentType: 'image/png',
+        sizeBytes: 1 * MB,
       });
 
     expect(response.status).toBe(500);
@@ -440,5 +447,24 @@ describe('POST /uploads/sign', () => {
     );
     expect(response.body.error).not.toContain('storage-admin-sensitive-marker');
     expect(response.body.error).not.toContain('signedUrl');
+  });
+
+  it('retorna 400 quando sizeBytes nao e informado', async () => {
+    const user = await createTestUser();
+
+    const response = await request(app)
+      .post('/uploads/sign')
+      .set('Authorization', `Bearer ${authTokenFor(user)}`)
+      .send({
+        usage: 'profile-avatar',
+        fileName: 'avatar.png',
+        contentType: 'image/png',
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: 'sizeBytes e obrigatorio',
+    });
+    expect(mockedGetSupabaseAdminClient).not.toHaveBeenCalled();
   });
 });

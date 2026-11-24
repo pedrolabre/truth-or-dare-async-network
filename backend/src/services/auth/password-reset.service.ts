@@ -174,6 +174,7 @@ export async function requestPasswordReset({
     const user = await prisma.user.findFirst({
       where: {
         email: normalizedEmail,
+        deletedAt: null,
       },
       select: {
         id: true,
@@ -284,6 +285,7 @@ export async function verifyResetCode({
   const user = await prisma.user.findFirst({
     where: {
       email: normalizedEmail,
+      deletedAt: null,
     },
     select: {
       id: true,
@@ -466,6 +468,15 @@ export async function resetPassword({
       },
       data: {
         usedAt: now,
+      },
+    }),
+    prisma.userSession.updateMany({
+      where: {
+        userId: user.id,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
       },
     }),
   ]);

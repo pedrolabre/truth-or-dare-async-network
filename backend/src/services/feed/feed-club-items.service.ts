@@ -75,6 +75,9 @@ export async function getFeedClubItems(userId?: string): Promise<FeedClubItem[]>
         status: ClubStatus.active,
         deletedAt: null,
       },
+      author: {
+        deletedAt: null,
+      },
     },
     orderBy: [
       {

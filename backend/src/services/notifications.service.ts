@@ -201,6 +201,7 @@ async function shouldSanitizeNotification(
 
   if (
     notification.club &&
+    notification.type !== NotificationType.club_join_request_rejected &&
     !canViewClubPrivacyRecord({
       viewerId,
       club: notification.club,

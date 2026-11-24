@@ -74,15 +74,14 @@ describe('users.routes', () => {
         expect.objectContaining({
           id: otherUser1.id,
           name: otherUser1.name,
-          email: otherUser1.email,
         }),
         expect.objectContaining({
           id: otherUser2.id,
           name: otherUser2.name,
-          email: otherUser2.email,
         }),
       ]),
     );
+    expect(JSON.stringify(response.body)).not.toContain('@');
   });
 
   it('deve filtrar usuários pela query', async () => {
@@ -120,8 +119,8 @@ describe('users.routes', () => {
     expect(response.body[0]).toMatchObject({
       id: marina.id,
       name: marina.name,
-      email: marina.email,
     });
+    expect(response.body[0]).not.toHaveProperty('email');
   });
 
   it('deve retornar 401 quando não houver token', async () => {
