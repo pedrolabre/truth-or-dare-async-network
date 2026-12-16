@@ -1,3 +1,7 @@
+<div align="right">
+  🇧🇷 <b>Português</b> &nbsp;•&nbsp; <a href="./README.en.md">🇺🇸 English</a>
+</div>
+
 <div align="center">
 
 # 🎭 Truth or Dare Async Network
@@ -168,5 +172,5 @@ truth-or-dare-async-network/
 
 ## 📄 Licença
 
-Este projeto é propriedade privada.
+Este projeto está licenciado sob a [PolyForm Noncommercial License 1.0.0](./LICENSE) — uso não comercial permitido (inclui estudo, avaliação e execução local).
 

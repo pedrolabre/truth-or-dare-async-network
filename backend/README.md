@@ -1,3 +1,7 @@
+<div align="right">
+  🇧🇷 <b>Português</b> &nbsp;•&nbsp; <a href="./README.en.md">🇺🇸 English</a>
+</div>
+
 <div align="center">
 
 # ⚡ Truth or Dare Async Network - Backend
